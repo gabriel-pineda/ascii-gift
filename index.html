@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>ascii gift</title>
+  <meta name="description" content="A 3D gift box drawn in ASCII. Tap it and it unwraps into a QR code." />
+  <meta name="theme-color" content="#07060b" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { --bg: #07060b; --ink: #ecebf3; --muted: #8d8a9c; --line: rgba(255,255,255,.09); --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace; }
+    html, body { height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+    body { font-family: var(--mono); -webkit-font-smoothing: antialiased; }
+    body::before { /* soft vignette */
+      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 1;
+      background: radial-gradient(ellipse 70% 60% at 50% 48%, transparent 40%, rgba(0,0,0,.55) 100%);
+    }
+    canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: var(--bg); cursor: pointer; touch-action: none; }
+
+    #hint {
+      position: fixed; top: max(18px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 2;
+      font-size: 11.5px; letter-spacing: .02em; color: #cfccdc; padding: 7px 13px; border-radius: 999px;
+      background: rgba(18,16,26,.6); border: 1px solid var(--line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      pointer-events: none; white-space: nowrap; transition: opacity .3s;
+    }
+
+    #panel {
+      position: fixed; right: 18px; top: 50%; transform: translateY(-50%); z-index: 2; width: 236px;
+      padding: 16px; border-radius: 16px; background: rgba(16,14,24,.62); border: 1px solid var(--line);
+      backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
+      box-shadow: 0 30px 60px -30px rgba(0,0,0,.8);
+      transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s;
+    }
+    #panel.closed { transform: translate(calc(100% + 30px), -50%); opacity: 0; pointer-events: none; }
+    #panel h1 { font-size: 12px; font-weight: 500; letter-spacing: .04em; display: flex; justify-content: space-between; align-items: center; }
+    #panel h1 span { color: var(--muted); font-weight: 400; }
+    .label { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 16px 0 9px; }
+    .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; }
+    .sw {
+      aspect-ratio: 1; border-radius: 50%; border: 0; cursor: pointer; position: relative;
+      background: linear-gradient(135deg, var(--a) 0 50%, var(--b) 50% 100%);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); transition: transform .2s;
+    }
+    .sw:hover { transform: scale(1.1); }
+    .sw[aria-pressed="true"]::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid #fff; }
+    .palname { font-size: 11px; color: #bdbacb; margin-top: 9px; height: 14px; }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 10px; background: rgba(0,0,0,.35); border: 1px solid var(--line); }
+    .seg button { font: 500 11px var(--mono); color: var(--muted); background: none; border: 0; border-radius: 7px; padding: 8px 6px; cursor: pointer; transition: background .2s, color .2s; }
+    .seg button:hover { color: var(--ink); }
+    .seg button[aria-checked="true"] { background: rgba(255,255,255,.12); color: var(--ink); }
+    .field { display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; }
+    .field:focus-within { border-color: rgba(255,255,255,.28); }
+    .field input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--ink); font: 12px var(--mono); padding: 10px 0; }
+    .row { display: flex; gap: 7px; margin-top: 14px; }
+    button.btn {
+      flex: 1; font: 500 11.5px var(--mono); color: var(--ink); background: rgba(255,255,255,.06); border: 1px solid var(--line);
+      border-radius: 10px; padding: 10px 8px; cursor: pointer; transition: background .2s, border-color .2s;
+    }
+    button.btn:hover { background: rgba(255,255,255,.11); border-color: rgba(255,255,255,.2); }
+    button.btn.primary { background: var(--ink); color: #0b0a10; border-color: var(--ink); }
+    button.btn.primary:hover { background: #fff; }
+    .keys { font-size: 10px; color: #6f6c7d; margin-top: 14px; line-height: 1.7; }
+    .keys b { color: #a9a6b8; font-weight: 400; }
+
+    #toggle {
+      position: fixed; right: 18px; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 3; width: 36px; height: 36px; border-radius: 50%;
+      background: rgba(16,14,24,.62); border: 1px solid var(--line); color: #cfccdc; cursor: pointer; font: 14px var(--mono);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    }
+    .toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px); opacity: 0; z-index: 4; font-size: 11.5px; padding: 8px 14px; border-radius: 999px; background: #ecebf3; color: #0b0a10; transition: .3s; pointer-events: none; }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    .no-ui #panel, .no-ui #toggle, .no-ui #hint { display: none; }
+
+    @media (max-width: 720px) {
+      #panel { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); right: 12px; left: 12px; width: auto; transform: none; padding: 14px; }
+      #panel.closed { transform: translateY(calc(100% + 30px)); }
+      #panel .keys { display: none; }
+      #toggle { bottom: auto; top: max(14px, env(safe-area-inset-top)); right: 12px; }
+      .label { margin: 12px 0 8px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" aria-label="A gift box drawn in ASCII. Tap it to unwrap it into a QR code."></canvas>
+  <div id="hint" aria-live="polite">tap the gift to unwrap it</div>
+
+  <aside id="panel" aria-label="Gift settings">
+    <h1>ascii gift <span>✦</span></h1>
+    <div class="label">wrapping</div>
+    <div class="swatches" id="swatches"></div>
+    <div class="palname" id="palname"></div>
+    <div class="label">unwrap style</div>
+    <div class="seg" id="style" role="radiogroup" aria-label="Unwrap style">
+      <button type="button" role="radio" data-style="fly" title="the characters fly off the box onto a gift tag">fly apart</button>
+      <button type="button" role="radio" data-style="top" title="the box tilts to a top view and flattens into the code">top view</button>
+    </div>
+    <div class="label">inside the gift</div>
+    <label class="field">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="color:var(--muted)"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      <input id="text" type="text" spellcheck="false" autocomplete="off" placeholder="a link or a message" aria-label="What the QR code says" />
+    </label>
+    <div class="row">
+      <button class="btn primary" id="open" type="button">unwrap</button>
+      <button class="btn" id="share" type="button">copy link</button>
+    </div>
+    <div class="keys"><b>space</b> unwrap · <b>p</b> paper · <b>t</b> style · <b>drag</b> spin</div>
+  </aside>
+  <button id="toggle" type="button" aria-label="Show or hide settings" aria-expanded="true" aria-controls="panel">⚙</button>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="vendor/qrcode.js"></script>
+  <script src="gift.js"></script>
+  <script>
+    (() => {
+      const g = window.gift;
+      const sw = document.getElementById('swatches');
+      const name = document.getElementById('palname');
+      const input = document.getElementById('text');
+      const openBtn = document.getElementById('open');
+      const panel = document.getElementById('panel');
+      const tog = document.getElementById('toggle');
+      const toast = document.getElementById('toast');
+
+      g.palettes.forEach((p, i) => {
+        const b = document.createElement('button');
+        b.className = 'sw'; b.type = 'button'; b.title = p.name; b.setAttribute('aria-label', p.name + ' wrapping');
+        b.style.setProperty('--a', p.paper); b.style.setProperty('--b', p.ribbon);
+        b.addEventListener('click', () => g.setPalette(i));
+        sw.appendChild(b);
+      });
+      const syncPal = () => {
+        [...sw.children].forEach((b, i) => b.setAttribute('aria-pressed', g.palettes[i] === g.palette));
+        name.textContent = g.palette.name;
+      };
+      document.addEventListener('gift:palette', syncPal);
+      syncPal();
+
+      input.value = g.text === g.defaultText ? '' : g.text;
+      input.placeholder = g.defaultText.replace(/^https?:\/\//, '');
+      let t = 0;
+      input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => g.setText(input.value.trim()), 350); });
+
+      const seg = document.getElementById('style');
+      const syncStyle = () => [...seg.children].forEach(b => b.setAttribute('aria-checked', b.dataset.style === g.style));
+      seg.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.style !== g.style && !g.setStyle(b.dataset.style)) say('wait for it to land'); });
+      document.addEventListener('gift:style', syncStyle);
+      syncStyle();
+
+      const syncBtn = () => { openBtn.textContent = g.mode === 'box' ? 'unwrap' : 'wrap it up'; };
+      openBtn.addEventListener('click', () => g.toggle());
+      document.addEventListener('gift:mode', syncBtn);
+      document.addEventListener('gift:text', e => { if (e.detail.cut) say('too long: the code holds the first ' + g.maxBytes + ' bytes'); });
+
+      const say = msg => { toast.textContent = msg; toast.classList.add('show'); setTimeout(() => toast.classList.remove('show'), 1600); };
+      document.getElementById('share').addEventListener('click', async () => {
+        const u = new URL(location.href);
+        u.search = '';
+        u.searchParams.set('p', g.palette.id);
+        if (g.style === 'top') u.searchParams.set('style', 'top');
+        if (g.text !== g.defaultText) u.searchParams.set('q', g.text);
+        try { await navigator.clipboard.writeText(u.toString()); say('link copied'); }
+        catch { history.replaceState(null, '', u); say('link is in the address bar'); }
+      });
+
+      const setOpen = open => { panel.classList.toggle('closed', !open); panel.inert = !open; tog.setAttribute('aria-expanded', open); };
+      tog.addEventListener('click', () => setOpen(panel.classList.contains('closed')));
+      if (matchMedia('(max-width: 720px)').matches) setOpen(false);
+    })();
+  </script>
+</body>
+</html>
