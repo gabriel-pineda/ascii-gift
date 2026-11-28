@@ -29,6 +29,9 @@
   const AUTO = qs.get('auto') === '1';
   const START_OPEN = qs.get('open') === '1';
   const START_STYLE = qs.get('style') === 'top' ? 'top' : 'fly';
+  // ?plate=0: keep the colourful ASCII code on black, with no cream tag or label.
+  // It looks like the reel, but many phone cameras cannot read it (for video only).
+  const PLATE = qs.get('plate') !== '0';
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let paletteIdx = Math.max(0, PALETTES.findIndex(p => p.id === qs.get('p')));
   let qrText = qs.get('q') || DEFAULT_TEXT;
@@ -565,7 +568,7 @@
       state.qrPitch += (0 - state.qrPitch) * k;
       if (Math.abs(state.qrYaw) < 0.0015 && Math.abs(state.qrPitch) < 0.0015) { state.qrYaw = 0; state.qrPitch = 0; }
     }
-    const flat = state.mode === 'qr' && !state.tr && (state.style === 'top'
+    const flat = PLATE && state.mode === 'qr' && !state.tr && (state.style === 'top'
       ? state.topYaw === 0 && state.topPitch === Math.PI / 2
       : state.qrYaw === 0 && state.qrPitch === 0);
     state.settle += ((flat ? 1 : 0) - state.settle) * (1 - Math.pow(flat ? 0.05 : 0.0001, dt));
@@ -1010,7 +1013,7 @@
   resize();
   rebuild(false);
   if (START_OPEN) {
-    state.mode = 'qr'; state.qrYaw = 0; state.qrPitch = 0; state.settle = 1;
+    state.mode = 'qr'; state.qrYaw = 0; state.qrPitch = 0; state.settle = PLATE ? 1 : 0;
     if (state.style === 'top') { state.tilt = true; state.topYaw = 0; state.topPitch = Math.PI / 2; }
     colCur = new Float32Array(shapes[qrName()].col);
   } else {

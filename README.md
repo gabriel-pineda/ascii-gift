@@ -41,6 +41,7 @@ URL options:
 | `?style=top` | start with the top view style |
 | `?open=1` | start unwrapped |
 | `?ui=0` | hide the panel and the hint (for embeds and recording) |
+| `?plate=0` | keep the colourful ASCII code on black, with no cream tag or label. Looks like the reel, but many phone cameras cannot read it: for video only |
 | `?auto=1` | unwrap and wrap again by itself, every few seconds |
 
 ## How it works
